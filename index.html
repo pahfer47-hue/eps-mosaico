@@ -4181,8 +4181,31 @@ html.selActive main { touch-action: none; }
     const a = document.createElement('a');
     a.href = u; a.download = fname;
     document.body.appendChild(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(u); }, 60000);
+    saveHelp(blob, fname, u);
     return 'ok';
+  }
+  // Algunos navegadores del celular (como Phoenix) bloquean la descarga automática: este aviso deja guardar con un toque.
+  function saveHelp(blob, fname, u) {
+    let box = document.getElementById('saveHelp');
+    if (box) { if (box._u) setTimeout(function () { URL.revokeObjectURL(box._u); }, 1000); box.remove(); }
+    box = document.createElement('div'); box.id = 'saveHelp'; box._u = u;
+    box.style.cssText = 'position:fixed;left:8px;right:8px;bottom:72px;z-index:10001;background:#12343b;color:#fff;border-radius:14px;padding:10px 12px;box-shadow:0 8px 30px rgba(0,0,0,.35);font:14px system-ui,sans-serif;display:flex;flex-direction:column;gap:8px';
+    const t = document.createElement('div'); t.innerHTML = '<b>' + fname.replace(/[<>&]/g, '') + '</b><br>¿No se descargó? Toca una opción:'; box.appendChild(t);
+    const row = document.createElement('div'); row.style.cssText = 'display:flex;flex-wrap:wrap;gap:8px'; box.appendChild(row);
+    function btn(label, fn) { const b = document.createElement('a'); b.textContent = label; b.href = '#'; b.style.cssText = 'background:#fff;color:#12343b;border-radius:10px;padding:9px 12px;font-weight:600;text-decoration:none'; b.addEventListener('click', function (e) { e.preventDefault(); fn(b); }); row.appendChild(b); return b; }
+    const d1 = document.createElement('a'); d1.textContent = '⬇ Descargar'; d1.href = u; d1.download = fname; d1.style.cssText = 'background:#fff;color:#12343b;border-radius:10px;padding:9px 12px;font-weight:600;text-decoration:none'; row.appendChild(d1);
+    btn('Método 2', function (b) {
+      const fr = new FileReader(); fr.onload = function () { const a2 = document.createElement('a'); a2.href = fr.result; a2.download = fname; document.body.appendChild(a2); a2.click(); a2.remove(); }; fr.readAsDataURL(blob);
+    });
+    btn('Abrir', function () { window.open(u, '_blank'); });
+    try {
+      const f = new File([blob], fname, { type: blob.type || 'application/octet-stream' });
+      if (navigator.canShare && navigator.canShare({ files: [f] })) btn('Compartir / Guardar', function () { navigator.share({ files: [f], title: fname }).catch(function () { /* cancelado */ }); });
+    } catch (e) { /* sin compartir */ }
+    const x = btn('✕', function () { URL.revokeObjectURL(u); box.remove(); }); x.style.background = 'transparent'; x.style.color = '#fff'; x.style.marginLeft = 'auto';
+    document.body.appendChild(box);
+    setTimeout(function () { if (box.parentNode && box._u === u) { box.remove(); } }, 90000);
+    setTimeout(function () { URL.revokeObjectURL(u); }, 300000);
   }
 
   async function savePdf() {
@@ -5832,7 +5855,6 @@ html.selActive main { touch-action: none; }
 
   // ---- Letras y títulos ----
   const FONT_LIST = [
-    { k: 'cuadricula', n: 'Cuadrícula (patchwork, con Ñ y acentos)', st: '"Mosaico Cuadricula", Impact, sans-serif', g: 1 },
     { k: 'anton', n: 'Gruesa (Anton)', st: '"Anton", Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif', g: 1 },
     { k: 'bebas', n: 'Bebas Neue', st: '"Bebas Neue", Impact, "Arial Narrow Bold", sans-serif', g: 1 },
     { k: 'oswald', n: 'Oswald', st: '"Oswald", "Arial Narrow", sans-serif', g: 1 },
@@ -5850,9 +5872,18 @@ html.selActive main { touch-action: none; }
     { k: 'sans', n: 'Arial', st: 'Arial, Helvetica, "Segoe UI", Roboto, sans-serif', g: 0 },
     { k: 'impact', n: 'Impact', st: 'Impact, Haettenschweiler, "Arial Narrow Bold", sans-serif', g: 0 },
     { k: 'serif', n: 'Georgia', st: 'Georgia, "Times New Roman", Times, serif', g: 0 },
-    { k: 'mono', n: 'Courier (máquina de escribir)', st: '"Courier New", Courier, monospace', g: 0 }
+    { k: 'mono', n: 'Courier (máquina de escribir)', st: '"Courier New", Courier, monospace', g: 0 },
+    { k: 'cuadricula', n: 'Cuadrícula (patchwork, con Ñ y acentos)', st: '"Mosaico Cuadricula", Impact, sans-serif', g: 1 }
   ];
   const FONTS = {};
+  // El tipo de letra que más usas queda como predeterminado.
+  function fontUse() { try { return JSON.parse(localStorage.getItem('mosaico.fontUse') || '{}') || {}; } catch (e) { return {}; } }
+  function fontUsed(k) { if (!k) return; try { const u = fontUse(); u[k] = (u[k] || 0) + 1; u._last = k; localStorage.setItem('mosaico.fontUse', JSON.stringify(u)); } catch (e) { /* ok */ } }
+  function bestFont() {
+    const u = fontUse(); let best = null, n = 0;
+    Object.keys(u).forEach(function (k) { if (k !== '_last' && FONTS[k] && u[k] > n) { n = u[k]; best = k; } });
+    return best;
+  }
   FONT_LIST.forEach(function (f) { FONTS[f.k] = f; });
   const GF_URL = 'https://fonts.googleapis.com/css2?family=Anton&family=Bebas+Neue&family=Oswald:wght@400;700&family=Montserrat:wght@400;700&family=Poppins:wght@400;700&family=Roboto+Slab:wght@400;700&family=Playfair+Display:wght@400;700&family=Lobster&family=Pacifico&family=Dancing+Script:wght@400;700&family=Permanent+Marker&family=Bangers&family=Roboto+Flex:wdth,wght@25..151,100..1000&family=Archivo:wdth,wght@62..125,100..900&display=swap';
   try {
@@ -6169,7 +6200,10 @@ html.selActive main { touch-action: none; }
     let front = renderText0(o, w, h, fill);
     if (o.poster) return front;
     if (o.d3 > 0) front = extrude(o, front, w, h);
-    if (o.stk > 0) front = stickerize(front, stickerR(o.stk, w, h, 0.1), o.stkc, stickerG(o.stkg, w, h));
+    if (o.stk > 0) {
+      if (o.fit) front = stickerize(front, stickerR(o.stk, w, h, 0.1), o.stkc, stickerG(o.stkg, w, h));
+      else { const fp = o.size * MM_PT * (w / o.w); front = stickerize(front, Math.max(1, o.stk / 100 * 0.125 * fp), o.stkc, o.stkg === false ? 0 : Math.max(1, Math.round(0.005 * fp))); }
+    }
     if (o.lbox && !o.fit) drawLineBoxes(front, o, w, h);
     return front;
   }
@@ -6282,7 +6316,7 @@ html.selActive main { touch-action: none; }
 
   // Efecto 3D: copia el contorno de las letras en un color oscuro, corrido paso a paso, y pone el frente encima.
   function extrude(o, front, w, h) {
-    const D = Math.max(1, Math.round(o.d3 / 100 * 0.2 * Math.min(w, h)));
+    const D = Math.max(1, Math.round(o.d3 / 100 * 0.2 * (o.fit || o.poster ? Math.min(w, h) : 1.2 * o.size * MM_PT * (w / o.w))));
     const sc = Math.min((w - D) / w, (h - D) / h), fw = w * sc, fh = h * sc;
     const dir = o.d3dir || 'se', ux = dir.charAt(1) === 'e' ? 1 : -1, uy = dir.charAt(0) === 's' ? 1 : -1;
     const ox = (w - (fw + D)) / 2, oy = (h - (fh + D)) / 2;
@@ -6576,6 +6610,7 @@ html.selActive main { touch-action: none; }
     if (!text.trim()) { setNote('Escribe el texto primero.', true); return; }
     const st = readStyle();
     if (st.fillMode === 'image' && !st.fillImg) { setNote('Elige primero la imagen de relleno, o cambia a «Color».', true); return; }
+    fontUsed(st.font);
     const posterOn = $('txPoster').checked, posterW = cl(parseFloat($('txPosterW').value) || 60, 10, 600) * 10;
     let where = 'same';
     if (!posterOn && state.mode === 'free' && free.pages[Math.min(state.page, free.pages.length - 1)] && free.pages[Math.min(state.page, free.pages.length - 1)].length) {
@@ -6615,6 +6650,7 @@ html.selActive main { touch-action: none; }
     if (letters.length > 40) { setNote('Son demasiadas letras (máximo 40).', true); return; }
     const st = readStyle();
     if (st.fillMode === 'image' && !st.fillImg) { setNote('Elige primero la imagen de relleno, o cambia a «Color».', true); return; }
+    fontUsed(st.font);
     setNote('');
     state.mode = 'free'; sh.mode = 'free';
     const c = cfg();
@@ -6689,6 +6725,7 @@ html.selActive main { touch-action: none; }
       op.value = f.k; op.textContent = f.n;
       fs.appendChild(op);
     });
+    { const bf = bestFont(); if (bf) fs.value = bf; }
     ['txt', 'txFont', 'txBold', 'txItalic', 'txAB', 'txABs', 'txABq', 'txABu', 'txABc', 'txColor', 'txStroke', 'txStrokeColor', 'txStrokeW', 'tx3d', 'tx3dDir', 'tx3dD', 'tx3dColor', 'txStk', 'txStkW', 'txStkC', 'txStkG', 'txStkL', 'txStkS', 'txStkR', 'txFull', 'txSx', 'txSy', 'txWt', 'txFw', 'txFx', 'txFill', 'txSpacing', 'txLH', 'txPoster', 'txPosterMarks', 'txLBox', 'txPosterW'].forEach(function (id) {
       $(id).addEventListener('input', live);
       $(id).addEventListener('change', live);
